@@ -46,7 +46,7 @@ describe("Quick Add autocomplete matching", () => {
     expect(getAutocompleteMatches(indexed, "dre gin")).toEqual([]);
   });
 
-  it("finds aliases but ranks canonical full and word prefixes ahead of alias matches", () => {
+  it("ranks exact aliases ahead of canonical prefixes and preserves canonical prefix ordering", () => {
     const indexed = indexAutocompleteCandidates([
       candidate("Cola Syrup", ["Cola Syrup"]),
       candidate("Coca-Cola", ["Coca-Cola", "Coke", "Cola"]),
@@ -54,8 +54,8 @@ describe("Quick Add autocomplete matching", () => {
     ]);
 
     expect(getAutocompleteMatches(indexed, "cola").map((item) => item.displayName)).toEqual([
-      "Cola Syrup",
       "Coca-Cola",
+      "Cola Syrup",
       "Vanilla Cola"
     ]);
     expect(getAutocompleteMatches(indexed, "coke")[0].displayName).toBe("Coca-Cola");

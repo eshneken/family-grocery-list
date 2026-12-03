@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ageActiveShoppingTrip, resetE2EDatabase } from "./helpers/db";
+import { ageActiveShoppingTrip, resetE2EDatabase, seedOlderCottageCheesePurchase } from "./helpers/db";
 import { expireShoppingTrips } from "../src/features/shopping/shopping.service";
 
 test.beforeEach(async ({ context }) => {
@@ -13,6 +13,30 @@ test.beforeEach(async ({ context }) => {
     }
   ]);
 });
+
+for (const savedStore of [false, true]) {
+  test(`autocomplete finds an older Cottage cheese purchase ${savedStore ? "with" : "without"} a saved store`, async ({ page }) => {
+    const { preferredStore } = await seedOlderCottageCheesePurchase(savedStore);
+    await page.goto("/list");
+    const quickAdd = page.getByRole("region", { name: "Quick add" });
+    const input = quickAdd.getByRole("combobox", { name: "Item", exact: true });
+    const store = quickAdd.getByRole("combobox", { name: "Store", exact: true });
+    await input.fill("COT");
+    const option = quickAdd.getByRole("option", { name: /Cottage cheese/ });
+    await expect(option).toContainText(savedStore ? preferredStore.name : "Any Store");
+    await option.click();
+    await expect(store).toHaveValue(savedStore ? preferredStore.id : "");
+
+    if (savedStore) {
+      await store.selectOption("");
+      await input.fill("cot che");
+      await option.click();
+      await expect(store).toHaveValue("");
+    }
+    await quickAdd.getByRole("button", { name: "Add item" }).click();
+    await expect(page.locator("article").filter({ hasText: "Cottage cheese" })).toContainText("Any Store");
+  });
+}
 
 test("generic autocomplete stays Any Store after a purchase at a specific store", async ({ page }) => {
   await page.goto("/list");

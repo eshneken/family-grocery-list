@@ -2,6 +2,39 @@ import { PrismaClient } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+export async function seedOlderCottageCheesePurchase(savedStore: boolean) {
+  const { household, memberships, stores } = await resetE2EDatabase();
+  const [purchaseStore, preferredStore] = stores;
+  const catalogItem = savedStore ? await prisma.groceryItem.create({
+    data: {
+      householdId: household.id, canonicalName: "Cottage cheese", category: "Dairy",
+      defaultStoreId: preferredStore.id, anyStore: false
+    }
+  }) : null;
+  await prisma.groceryItem.createMany({
+    data: Array.from({ length: 41 }, (_, index) => ({
+      householdId: household.id, canonicalName: `Apple variety ${index}`, category: "Produce"
+    }))
+  });
+  for (let index = 0; index < 11; index++) {
+    const completedAt = new Date(Date.UTC(2026, 6, index + 1));
+    await prisma.shoppingTrip.create({ data: {
+      household: { connect: { id: household.id } },
+      store: { connect: { id: purchaseStore.id } },
+      activeShopper: { connect: { id: memberships[0].id } },
+      status: "completed", completedAt,
+      shoppingList: { create: {
+        householdId: household.id, status: "completed", completedAt,
+        items: index === 0 ? { create: {
+          displayName: "Cottage cheese", rawText: "Cottage cheese", category: "Dairy",
+          groceryItemId: catalogItem?.id, requestedById: memberships[0].id, status: "purchased"
+        } } : undefined
+      } }
+    } });
+  }
+  return { preferredStore };
+}
+
 /** Advances only the fixture run's age without waiting four hours or changing browser clocks. */
 export async function ageActiveShoppingTrip() {
   await prisma.shoppingTrip.updateMany({
