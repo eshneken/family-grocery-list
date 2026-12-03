@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type FocusEvent, type KeyboardEvent } from "react";
 import {
   getAutocompleteMatches,
   indexAutocompleteCandidates,
@@ -9,6 +9,8 @@ import {
 import type { AutocompleteCandidate } from "@/features/shopping/suggestions";
 
 type StoreOption = { id: string; name: string };
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+const candidateKey = (item: AutocompleteCandidate) => nameKey(item.displayName);
 
 export function QuickAddCombobox({
   action,
@@ -24,9 +26,51 @@ export function QuickAddCombobox({
   const [storeId, setStoreId] = useState("");
   const [storeChosenManually, setStoreChosenManually] = useState(false);
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const indexedCandidates = useMemo(() => indexAutocompleteCandidates(candidates), [candidates]);
+  const [activeName, setActiveName] = useState<string | null>(null);
+  const [history, setHistory] = useState<{ query: string; items: AutocompleteCandidate[] }>();
+  const query = normalizeAutocompleteWords(itemValue).join(" ");
+
+  useEffect(() => {
+    if (!open || Array.from(query.replaceAll(" ", "")).length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/grocery-suggestions?${new URLSearchParams({ q: query })}`, {
+          signal: controller.signal
+        });
+        if (!response.ok) return;
+        const items: AutocompleteCandidate[] = await response.json();
+        if (controller.signal.aborted) return;
+        setHistory({ query, items });
+      } catch {
+        // Keep instant suggestions usable when the history lookup is unavailable.
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, query]);
+
+  const historyItems = history?.query === query ? history.items : undefined;
+  const indexedCandidates = useMemo(() => {
+    if (!historyItems?.length) return indexAutocompleteCandidates(candidates);
+    const byName = new Map(candidates.map((item) => [candidateKey(item), item]));
+    for (const item of historyItems) {
+      const key = candidateKey(item);
+      if (item.groceryItemId) {
+        for (const term of item.matchTerms) {
+          const aliasKey = nameKey(term);
+          if (aliasKey !== key && byName.get(aliasKey)?.groceryItemId === null) byName.delete(aliasKey);
+        }
+      }
+      const local = byName.get(key);
+      byName.set(key, { ...item, matchTerms: [...new Set([...item.matchTerms, ...(local?.matchTerms ?? [])])] });
+    }
+    return indexAutocompleteCandidates([...byName.values()]);
+  }, [candidates, historyItems]);
   const matches = useMemo(() => getAutocompleteMatches(indexedCandidates, itemValue), [indexedCandidates, itemValue]);
+  const activeIndex = matches.findIndex((item) => candidateKey(item) === activeName);
   const visible = open && matches.length > 0 && normalizeAutocompleteWords(itemValue).length > 0;
 
   async function handleSubmit(formData: FormData) {
@@ -34,8 +78,9 @@ export function QuickAddCombobox({
     setItemValue("");
     setStoreId("");
     setStoreChosenManually(false);
+    setHistory(undefined);
     setOpen(false);
-    setActiveIndex(-1);
+    setActiveName(null);
   }
 
   function selectCandidate(candidate: AutocompleteCandidate) {
@@ -44,22 +89,22 @@ export function QuickAddCombobox({
       setStoreId(stores.some((store) => store.id === candidate.storeId) ? candidate.storeId! : "");
     }
     setOpen(false);
-    setActiveIndex(-1);
+    setActiveName(null);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key === "Escape") {
       setOpen(false);
-      setActiveIndex(-1);
+      setActiveName(null);
       return;
     }
     if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length > 0) {
       event.preventDefault();
       setOpen(true);
-      setActiveIndex((current) => {
-        if (event.key === "ArrowDown") return current >= matches.length - 1 ? 0 : current + 1;
-        return current <= 0 ? matches.length - 1 : current - 1;
-      });
+      const nextIndex = event.key === "ArrowDown"
+        ? (activeIndex + 1) % matches.length
+        : activeIndex <= 0 ? matches.length - 1 : activeIndex - 1;
+      setActiveName(candidateKey(matches[nextIndex]));
       return;
     }
     if (event.key === "Enter" && visible && activeIndex >= 0) {
@@ -71,7 +116,7 @@ export function QuickAddCombobox({
   function handleBlur(event: FocusEvent<HTMLDivElement>) {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
       setOpen(false);
-      setActiveIndex(-1);
+      setActiveName(null);
     }
   }
 
@@ -95,7 +140,7 @@ export function QuickAddCombobox({
               const value = event.currentTarget.value;
               setItemValue(value);
               setOpen(normalizeAutocompleteWords(value).length > 0);
-              setActiveIndex(-1);
+              setActiveName(null);
             }}
             onFocus={() => setOpen(normalizeAutocompleteWords(itemValue).length > 0)}
             onKeyDown={handleKeyDown}
@@ -112,7 +157,7 @@ export function QuickAddCombobox({
                   className="autocomplete-option"
                   tabIndex={-1}
                   onPointerDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseEnter={() => setActiveName(candidateKey(candidate))}
                   onClick={() => selectCandidate(candidate)}
                 >
                   <span>{candidate.displayName}</span>

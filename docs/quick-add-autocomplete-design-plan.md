@@ -1,5 +1,9 @@
 # Quick Add Autocomplete Design Plan
 
+Quick Add now supplements the initial 40 suggestions with a household lookup after two typed letters or numbers and a short pause. PostgreSQL indexes catalog names, aliases, and purchased or substituted item names from completed runs, so eligibility is independent of the 10-trip ranking window. The lookup returns up to six matches. Quick Add merges them with its instant matches and keeps showing up to six results. Existing saved-store and manual selection rules apply to both sources. If the lookup fails, Quick Add still shows its instant matches and accepts free-form requests.
+
+The sections below describe the original design and rollout.
+
 ## Goal
 
 Add fast, mobile-friendly autocomplete to the Current List Quick Add field using prior successful shopping behavior and the household catalog. The feature must preserve free-form entry, work without per-keystroke network requests, and keep unit and E2E coverage above 95%.

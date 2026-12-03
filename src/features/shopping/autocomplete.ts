@@ -39,8 +39,9 @@ function matchQuality(candidate: IndexedAutocompleteCandidate, queryWords: strin
   let best = Number.POSITIVE_INFINITY;
   candidate.normalizedTerms.forEach((term) => {
     if (!wordsMatchInOrder(queryWords, term.words)) return;
-    const fullPrefix = term.full.startsWith(query);
-    const quality = term.canonical ? (fullPrefix ? 0 : 1) : fullPrefix ? 2 : 3;
+    const quality = term.full === query
+      ? (term.canonical ? 0 : 1)
+      : (term.canonical ? 2 : 4) + (term.full.startsWith(query) ? 0 : 1);
     best = Math.min(best, quality);
   });
   return best;

@@ -16,7 +16,7 @@ The checkbox starts checked when the request destination matches its saved store
 
 The feature reuses `GroceryItem.defaultStoreId` and `anyStore`; no schema migration or history rewrite is needed. Existing catalog bindings remain intact until explicitly changed, and existing list rows are not reassigned. Historical item/trip store IDs no longer supply a future store. Older editor submissions without the new preference marker preserve existing catalog defaults; new catalog records default to Any Store unless explicitly remembered. Request/category edits, aliases and recurring-item handling remain transactional with the household lock.
 
-The pool remains bounded to 40 candidates using 10 recent completed trips and the catalog; matching stays case-insensitive in browser memory, without per-keystroke requests. Saved store enabled-state is loaded alongside the catalog, not searched through additional shopping history.
+The initial pool contains up to 40 candidates from the 10 most recent completed trips and the catalog. An indexed, case-insensitive lookup adds matches from older purchases while you type. Both paths check the saved catalog store's enabled state and default to Any Store for generic items.
 
 ## Verification
 

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { QuickAddCombobox } from "./quick-add-combobox";
 import type { AutocompleteCandidate } from "@/features/shopping/suggestions";
 
@@ -37,7 +37,70 @@ function setup(overrides = candidates) {
   return { action, input: screen.getByRole("combobox", { name: "Item" }), store: screen.getByLabelText("Store") };
 }
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("QuickAddCombobox", () => {
+  it("shows an older exact name above six instant suggestions with longer names", async () => {
+    const oldPurchase = { displayName: "Cottage cheese", matchTerms: ["Cottage cheese"], score: 1, groceryItemId: null, category: "Dairy", storeId: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([oldPurchase])));
+    const { input } = setup(Array.from({ length: 6 }, (_, index) => {
+      const displayName = `Cottage cheese variety ${index}`;
+      return { ...oldPurchase, displayName, matchTerms: [displayName], score: 10 };
+    }));
+    fireEvent.change(input, { target: { value: "Cottage cheese" } });
+    const exactMatch = await screen.findByRole("option", { name: "Cottage cheese Any Store" });
+    const options = within(screen.getByRole("listbox")).getAllByRole("option");
+    expect(options).toHaveLength(6);
+    expect(options[0]).toBe(exactMatch);
+  });
+
+  it("merges history matches with the instant list and keeps the latest saved store", async () => {
+    const remote = { ...candidates[0], storeId: "whole-foods" };
+    const lookup = vi.fn().mockResolvedValue(Response.json([remote]));
+    vi.stubGlobal("fetch", lookup);
+    const { input, store } = setup();
+    fireEvent.change(input, { target: { value: "g" } });
+    expect(screen.getByRole("option", { name: /Makoto/ })).toBeVisible();
+    expect(lookup).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "ging" } });
+    expect(screen.getByRole("option", { name: /Makoto.*Giant/ })).toBeVisible();
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: /Makoto.*Whole Foods/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(store).toHaveValue("whole-foods");
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces an uncataloged spelling with its resolved saved-store suggestion", async () => {
+    const legacy = { ...candidates[0], displayName: "Ginger dressing", matchTerms: ["Ginger dressing"], groceryItemId: null, storeId: null };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json([candidates[0]])));
+    const { input, store } = setup([legacy]);
+    fireEvent.change(input, { target: { value: "ging" } });
+    expect(screen.getByRole("option", { name: "Ginger dressing Any Store" })).toBeVisible();
+    await screen.findByRole("option", { name: /Makoto/ });
+    expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("option", { name: /Makoto/ }));
+    expect(store).toHaveValue("giant");
+  });
+
+  it("ignores a late response after the shopper changes the query", async () => {
+    let finish!: (response: Response) => void;
+    const lookup = vi.fn()
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal("fetch", lookup);
+    const { input } = setup();
+    fireEvent.change(input, { target: { value: "ging" } });
+    await waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
+    const { signal } = lookup.mock.calls[0][1];
+    fireEvent.change(input, { target: { value: "mil" } });
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(Response.json(candidates)));
+    await waitFor(() => expect(lookup).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("option", { name: /Milk/ })).toBeVisible();
+    expect(screen.queryByRole("option", { name: /Makoto/ })).not.toBeInTheDocument();
+  });
+
   it.each(["whole-foods", ""])("preserves a manual store selection of %s even for a store-specific suggestion", (selected) => {
     const { input, store } = setup();
     fireEvent.change(store, { target: { value: selected } });
