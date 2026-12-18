@@ -1,0 +1,43 @@
+name: Daily application security updates
+
+on:
+  schedule:
+    - cron: '37 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-application-security
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check Node releases and audit the full dependency tree
+        id: scan
+        run: python3 -B scripts/security_updates.py
+      - name: Open or refresh security pull request and dispatch CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/security_pr.sh
+      - name: Flag incomplete scans or remaining vulnerabilities
+        if: steps.scan.outputs.needs_review == 'true'
+        run: |
+          echo "::error::Review the security scan above. Some checks or fixes need manual attention."
+          exit 1

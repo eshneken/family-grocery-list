@@ -304,3 +304,26 @@ Keep GitHub Actions failed-workflow email notifications enabled and verify the s
 
 To stop alerts, set `OCI_BACKUP_MONITOR_ENABLED=false`; this does not stop backup jobs. For local checker tests use `python3 -B scripts/test_backup_health.py`. `--allow-suspended` is only for a deliberately paused installation or recovery check; never use it to ignore a suspended production schedule.
 
+
+## Daily application security updates
+
+**Actions → Daily application security updates** runs daily at 10:37 UTC on
+`master`. To recheck immediately, select **Run workflow** on `master`.
+
+The job tracks stable Node releases within the major in `.node-version`,
+including fixes shipped as ordinary releases. It checks for Linux ARM64 and
+AMD64 images before updating the Dockerfile and CI pin together. It audits
+production and development dependencies, attempts compatible lockfile fixes
+without lifecycle scripts or `--force`, and checks npm's clean-install plan.
+
+Review the draft PR from `automation/application-security` and its Application
+CI results. The workflow regenerates that branch from master, so put manual
+fixes on a separate branch. A clean run opens no PR. A failed scan can still
+produce a partial fix. Inspect the scan log for outstanding advisories or
+missing images and rerun after resolving them. Review major upgrades separately.
+The bot never approves or merges. Merging to master deploys the application.
+
+The repository must allow Actions to create pull requests. The job uses the
+built-in token and explicitly dispatches Application CI on the update branch.
+No OCI credentials are required for the scan. For public repositories, check
+that scheduled workflows remain enabled after long periods of inactivity.
