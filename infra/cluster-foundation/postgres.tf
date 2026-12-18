@@ -63,8 +63,9 @@ resource "kubernetes_stateful_set_v1" "postgres" {
         automount_service_account_token  = false
         termination_grace_period_seconds = 120
         init_container {
-          name    = "init-postgres-directory-and-tls"
-          image   = var.postgres_image
+          name  = "init-postgres-directory-and-tls"
+          image = var.postgres_image
+          security_context { run_as_user = 0 }
           command = ["sh", "-ec", "mkdir -p /shared/postgres; chown 999:999 /shared/postgres; chmod 700 /shared/postgres; cp /tls-secret/server.* /tls/; chown 999:999 /tls/server.*; chmod 600 /tls/server.key"]
           volume_mount {
             name       = "data"

@@ -56,6 +56,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/src ./src
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/check-deployment-database.mjs ./scripts/check-deployment-database.mjs
 COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 
+# Replace BusyBox and its wget client with standalone runtime tools.
+RUN apk add --no-cache oils-for-unix-binsh coreutils grep sed \
+ && apk del busybox busybox-binsh ssl_client \
+ && ! apk info -e busybox
 USER 1001:1001
 EXPOSE 3000
 

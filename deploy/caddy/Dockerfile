@@ -6,3 +6,8 @@ FROM alpine:3.25
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
 COPY --from=builder /caddy /usr/bin/caddy
 ENV XDG_CONFIG_HOME=/config XDG_DATA_HOME=/data
+# Replace BusyBox and its wget client with standalone runtime tools.
+RUN apk add --no-cache oils-for-unix-binsh coreutils grep sed \
+ && apk del busybox busybox-binsh ssl_client \
+ && ! apk info -e busybox
+USER 1001:1001

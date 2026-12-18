@@ -9,3 +9,8 @@ RUN apk upgrade --no-cache \
  && sed -i 's/exec gosu postgres/exec su-exec postgres/' /usr/local/bin/docker-entrypoint.sh \
  && rm /usr/local/bin/gosu
 ENV LANG=C.UTF-8
+# Replace BusyBox and its wget client with standalone runtime tools.
+RUN apk add --no-cache oils-for-unix-binsh coreutils grep sed findutils gzip \
+ && apk del busybox busybox-binsh ssl_client \
+ && ! apk info -e busybox
+USER 999:999

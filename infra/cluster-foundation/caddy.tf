@@ -40,9 +40,14 @@ resource "kubernetes_deployment_v1" "caddy" {
       spec {
         automount_service_account_token = false
         init_container {
-          name    = "init-caddy-directory"
-          image   = var.caddy_image
-          command = ["sh", "-ec", "mkdir -p /shared/caddy; chmod 700 /shared/caddy"]
+          name  = "init-caddy-directory"
+          image = var.caddy_image
+          security_context { run_as_user = 0 }
+          command = ["sh", "-ec", "mkdir -p /shared/caddy; chmod 700 /shared/caddy; chown -R 1001:1001 /shared/caddy /config"]
+          volume_mount {
+            name       = "config-state"
+            mount_path = "/config"
+          }
           volume_mount {
             name       = "data"
             mount_path = "/shared"
@@ -51,6 +56,16 @@ resource "kubernetes_deployment_v1" "caddy" {
         container {
           name  = "caddy"
           image = var.caddy_image
+          security_context {
+            run_as_non_root            = true
+            run_as_user                = 1001
+            run_as_group               = 1001
+            allow_privilege_escalation = false
+            capabilities {
+              drop = ["ALL"]
+              add  = ["NET_BIND_SERVICE"]
+            }
+          }
           port {
             container_port = 80
           }
