@@ -26,7 +26,7 @@ class PublicConfiguration(unittest.TestCase):
                    'githubusercontent.com', 'google.com', 'googleusercontent.com',
                    'oracle.com', 'oraclecloud.com', 'kubernetes.io', 'k8s.io',
                    'terraform.io', 'docker.io', 'hub.docker.com', 'ghcr.io', 'postgresql.org',
-                   'prisma.io', 'w3.org', 'nodejs.org', 'nextjs.org', 'dicebear.com', 'pythonhosted.org', 'ipify.org', 'ubuntu.com')
+                   'prisma.io', 'w3.org', 'nodejs.org', 'nextjs.org', 'golang.org', 'filippo.io', 'dicebear.com', 'pythonhosted.org', 'ipify.org', 'ubuntu.com')
         failures = []
         for path in public_files():
             relative = path.relative_to(ROOT)

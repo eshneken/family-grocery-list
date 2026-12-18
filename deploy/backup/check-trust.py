@@ -3,18 +3,22 @@ import hashlib
 from pathlib import Path
 import re
 import ssl
+import sys
 
 import certifi
-import pip._vendor.certifi
 
 
 BAD_ROOT = '86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b'
 
-for name, path in [
+bundles = [
     ('system', '/etc/ssl/certs/ca-certificates.crt'),
     ('OCI SDK', certifi.where()),
-    ('pip', pip._vendor.certifi.where()),
-]:
+]
+if '--runtime' not in sys.argv:
+    import pip._vendor.certifi
+    bundles.append(('pip', pip._vendor.certifi.where()))
+
+for name, path in bundles:
     certificates = re.findall(
         r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----',
         Path(path).read_text(), re.DOTALL,

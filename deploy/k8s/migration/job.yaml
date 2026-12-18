@@ -31,7 +31,7 @@ spec:
           command:
             - sh
             - -ec
-            - node scripts/check-deployment-database.mjs && npm run db:migrate:deploy
+            - node scripts/check-deployment-database.mjs && ./node_modules/.bin/prisma migrate deploy
           env:
             - name: DEPLOYMENT_MODE
               valueFrom:
@@ -44,6 +44,8 @@ spec:
                   name: database-migration
                   key: DATABASE_URL
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: postgres-ca
               mountPath: /var/run/postgres-ca
               readOnly: true
@@ -56,10 +58,14 @@ spec:
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
         - name: postgres-ca
           configMap:
             name: postgres-ca

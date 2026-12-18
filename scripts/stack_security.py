@@ -30,7 +30,8 @@ def image(name):
             raise ValueError('Expected the pinned OCI_BACKUP_IMAGE')
         return ref
     text = Path('infra/cluster-foundation/variables.tf').read_text()
-    ref, = re.findall(r'docker.io/library/' + name + r'@sha256:[0-9a-f]{64}', text)
+    block = text.split(f'variable "{name}_image" {{', 1)[1].split('\n}', 1)[0]
+    ref, = re.findall(r'ghcr.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}', block)
     return ref
 
 

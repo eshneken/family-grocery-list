@@ -33,7 +33,7 @@ spec:
             - name: shopping-timeout
               image: grocery-app-image
               imagePullPolicy: IfNotPresent
-              command: ["npm", "run", "shopping:expire"]
+              command: ["./node_modules/.bin/tsx", "src/jobs/expire-shopping.ts"]
               env:
                 - name: DATABASE_URL
                   valueFrom:
@@ -41,6 +41,8 @@ spec:
                       name: database
                       key: DATABASE_URL
               volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
                 - name: postgres-ca
                   mountPath: /var/run/postgres-ca
                   readOnly: true
@@ -53,9 +55,13 @@ spec:
                   memory: 256Mi
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: ["ALL"]
           volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 128Mi
             - name: postgres-ca
               configMap:
                 name: postgres-ca

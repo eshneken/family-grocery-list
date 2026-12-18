@@ -70,9 +70,9 @@ variable "app_hostname" {
 }
 
 variable "caddy_image" {
-  description = "Pinned multi-architecture official Caddy image."
+  description = "Pinned ARM64 Caddy image with updated Go dependencies."
   type        = string
-  default     = "docker.io/library/caddy@sha256:3095ad245c353e3bdb27a38f22a095c1cfa9e295ab21c0214c3e72b0e2960525"
+  default     = "ghcr.io/eshneken/family-grocery-list@sha256:642f8fc196fa288e691ef6091b3daeafa640b45b720b63b890ecf3662b77fdea"
 }
 
 variable "caddy_acme_email" {
@@ -111,7 +111,7 @@ variable "load_balancer_max_mbps" {
 
 variable "postgres_image" {
   type    = string
-  default = "docker.io/library/postgres@sha256:0ea6700a3b4f0ae6ce746519073558aed4d88a79d8d07622a9a644946c7319c4"
+  default = "ghcr.io/eshneken/family-grocery-list@sha256:fff50ddac3ae3c18ec7c149b1040d4ebef7a620cb642d09081541a85ddcab508"
 }
 variable "backup_image" {
   description = "Immutable ARM-capable GHCR backup image; build before foundation apply."

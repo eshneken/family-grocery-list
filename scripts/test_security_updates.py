@@ -21,7 +21,7 @@ class SecurityUpdates(unittest.TestCase):
             os.chdir(tmp)
             pin, docker = Path('.node-version'), Path('Dockerfile')
             pin.write_text('22.9.0\n')
-            docker.write_text('FROM node:22.9.0-bookworm-slim AS base\n')
+            docker.write_text('FROM node:22.9.0-alpine AS base\n')
             releases = [{'version': 'v22.10.0'}]
             tag = {'images': [{'os': 'linux', 'architecture': 'amd64'}]}
             with patch.object(updates, 'fetch', side_effect=[releases, tag]):
@@ -41,7 +41,7 @@ class SecurityUpdates(unittest.TestCase):
         self.assertTrue(updates.improved(counts, dict(counts, high=0, total=2)))
 
     def test_ci_pin_matches_docker(self):
-        self.assertIn(f'FROM node:{Path(".node-version").read_text().strip()}-bookworm-slim AS base',
+        self.assertIn(f'FROM node:{Path(".node-version").read_text().strip()}-alpine AS base',
                       Path('Dockerfile').read_text().splitlines())
 
 
