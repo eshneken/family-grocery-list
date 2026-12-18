@@ -114,6 +114,7 @@ variable "postgres_image" {
   default = "ghcr.io/eshneken/family-grocery-list@sha256:950a5772e6d6055cad67ba05ceb029b2620a9f45e9cab9cf0cee73c8ae3be934"
 }
 variable "backup_image" {
+  default     = "ghcr.io/eshneken/family-grocery-list@sha256:a236298e505c2f0704b55174a77b6a0efa18fc723f2f9320219cf8110c231e88"
   description = "Immutable ARM-capable GHCR backup image; build before foundation apply."
   type        = string
   validation {

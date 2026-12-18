@@ -24,11 +24,6 @@ def deployed_release():
 def image(name):
     if name == 'app':
         return 'ghcr.io/' + os.environ['GITHUB_REPOSITORY'].lower() + ':' + deployed_release()
-    if name == 'backup':
-        ref = os.environ['BACKUP_IMAGE']
-        if not re.fullmatch(r'ghcr.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}', ref):
-            raise ValueError('Expected the pinned OCI_BACKUP_IMAGE')
-        return ref
     text = Path('infra/cluster-foundation/variables.tf').read_text()
     block = text.split(f'variable "{name}_image" {{', 1)[1].split('\n}', 1)[0]
     ref, = re.findall(r'ghcr.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}', block)
@@ -44,10 +39,16 @@ def scan(name, folder):
     output = folder / (name + '.json')
     subprocess.run(['trivy', *command[:-1], '--quiet', '--timeout', '8m',
                     '--format', 'json', '--output', str(output), command[-1]], check=True)
+    return checked_results(name, output)
+
+
+def checked_results(name, output):
     results = json.loads(output.read_text())['Results']
     kinds = {row['Type'] for row in results}
     required = {'source': {'terraform', 'kubernetes', 'dockerfile', 'npm'},
                 'app': {'node-pkg'}, 'backup': {'python-pkg'}, 'caddy': {'gobinary'}}
+    if name != 'source' and 'alpine' not in kinds:
+        raise ValueError(f'Missing OS scan for {name}')
     if not results or not required.get(name, set()) <= kinds:
         raise ValueError(f'Incomplete {name} scan')
     return results

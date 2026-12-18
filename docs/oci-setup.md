@@ -81,7 +81,7 @@ Keep the private target record, reviewed commit and state together. Do not run t
 3. Read the bootstrap Vault/key outputs privately and supply `TF_VAR_vault_id` and `TF_VAR_vault_key_id` for the platform root. CI reads these outputs privately from the state bucket.
 4. Plan/review/apply `production`. Verify exactly one Basic cluster and one Ready ARM64 A1 worker, shape 2/12, 50 GB boot, backup eligibility tag and `instance-options.are-legacy-imds-endpoints-disabled=true`. Never launch a VM with IMDSv1 enabled.
 5. Record `cluster_id` from the platform output in private target configuration and update `OCI_TARGET_CONFIG`. Generate the operator kubeconfig as described in [operations](oci-operations.md#target-identity-and-access). Verify federation with `oci-wif-verify.yml` on `master` and then deactivate the temporary administrator application.
-6. Publish the backup tool with application workflow operation `build-backup-only`. Make the GHCR package public, verify ARM64 pull access and set `OCI_BACKUP_IMAGE` to its immutable digest. Keep the private age key outside OCI/GitHub; only its public recipient goes in target configuration.
+6. Publish the backup tool with application workflow operation `build-backup-only`. Make the GHCR package public, verify ARM64 pull access and set the Terraform `backup_image` default to its immutable digest. Keep the private age key outside OCI/GitHub; only its public recipient goes in target configuration.
 7. Plan/review/apply `cluster-foundation`, supplying the kubeconfig, versioned state location, backup image and recipient. It creates the retained shared disk, PostgreSQL/TLS/role secrets, Caddy, load balancer and initially suspended backup CronJob.
 
 Local review/apply pattern:

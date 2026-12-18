@@ -3,6 +3,14 @@ set -euo pipefail
 
 branch=automation/application-security
 files=(.node-version Dockerfile package-lock.json)
+title='fix: apply Node.js and npm security updates'
+body='Daily scan of the current Node major and npm dependencies. Review the diff, scan results and CI before merging. This branch is regenerated from master. Merging deploys the app.'
+if [[ ${1:-} == images ]]; then
+  branch=automation/container-security
+  files+=(deploy/{caddy,postgres,backup}/Dockerfile infra/cluster-foundation/variables.tf)
+  title='fix: remediate high and critical container vulnerabilities'
+  body="Review the ARM64 scans and smoke tests linked in the latest commit and check CI. This branch is regenerated from master. Merge deploys the app. Review and apply cluster-foundation separately for platform pins."
+fi
 if git diff --quiet -- "${files[@]}"; then
   echo "No automated changes." >> "$GITHUB_STEP_SUMMARY"
   exit 0
@@ -13,7 +21,11 @@ git add -- "${files[@]}"
 git diff --cached --check
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-git commit -m 'fix: apply Node.js and npm security updates'
+if [[ ${1:-} == images ]]; then
+  git commit -m "$title" -m "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+else
+  git commit -m "$title"
+fi
 
 # Compare whole trees so an updated master refreshes the PR and reruns CI.
 ref=refs/heads/$branch
@@ -36,8 +48,7 @@ fi
 url=$(gh pr list --base master --head "$branch" --state open --json url --jq '.[0].url // empty')
 if [[ -z "$url" ]]; then
   url=$(gh pr create --draft --base master --head "$branch" \
-    --title 'fix: apply Node.js and npm security updates' \
-    --body 'Daily scan of the current Node major and npm dependencies. Review the diff, scan results and CI before merging. This branch is regenerated from master. Merging deploys the app.')
+    --title "$title" --body "$body")
   changed=true
 fi
 echo "Security PR: $url" >> "$GITHUB_STEP_SUMMARY"

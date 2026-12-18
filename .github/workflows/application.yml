@@ -194,7 +194,7 @@ jobs:
           set -euo pipefail
           docker logout ghcr.io >/dev/null
           docker buildx imagetools inspect "$IMAGE" >/dev/null || { echo 'Make the backup package public, then rerun.' >&2; exit 1; }
-          echo "Set OCI_BACKUP_IMAGE in always-free to: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          echo "Review and pin backup_image in infra/cluster-foundation/variables.tf: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
 
   platform-images:
     name: Publish candidate ${{ matrix.component }} image

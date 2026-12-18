@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import security_updates as updates
+import image_updates as images
 
 
 class SecurityUpdates(unittest.TestCase):
@@ -66,6 +67,55 @@ class StackSecurity(unittest.TestCase):
         with patch('stack_security.gh', return_value=[]):
             with self.assertRaises(RuntimeError):
                 deployed_release()
+
+
+class ImageUpdates(unittest.TestCase):
+    def test_version_limits(self):
+        rows = [dict(Type='gobinary', Vulnerabilities=[
+            dict(PkgName='stdlib', Severity='HIGH', FixedVersion='1.28.0, 1.27.6'),
+            dict(PkgName='github.com/caddyserver/caddy/v2', InstalledVersion='v2.11.9',
+                 Severity='CRITICAL', FixedVersion='v3.0.0, v2.11.10')])]
+        source = 'FROM golang:1.27.5-alpine\nRUN go get github.com/caddyserver/caddy/v2/cmd/caddy@v2.11.9'
+        self.assertEqual(images.refresh('caddy', source, rows),
+                         source.replace('1.27.5', '1.27.6').replace('2.11.9', '2.11.10'))
+
+    def test_clean_images_skip_build(self):
+        with patch.object(images, 'checked_results', return_value=[]), patch('subprocess.run') as run:
+            for name in images.COMPONENTS:
+                self.assertTrue(images.propose(name, Path(), Path()))
+            run.assert_not_called()
+
+    def test_only_publish_improvements_and_verify_remote_before_pinning(self):
+        row = dict(Type='alpine', Vulnerabilities=[
+            dict(PkgName='busybox', Severity='HIGH', VulnerabilityID='CVE-1')])
+        original = images.PLATFORM.read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            self.addCleanup(os.chdir, os.getcwd())
+            os.chdir(tmp)
+            images.PLATFORM.parent.mkdir(parents=True)
+            images.PLATFORM.write_bytes(original)
+            path = Path('deploy/caddy/Dockerfile')
+            path.parent.mkdir(parents=True)
+            path.write_text('original')
+            pin = 'sha256:' + 'a' * 64
+            with patch.dict(os.environ, GITHUB_REPOSITORY='org/repo', GITHUB_RUN_ID='1',
+                            GITHUB_RUN_ATTEMPT='1', GITHUB_STEP_SUMMARY='summary'), \
+                    patch.object(images, 'checked_results', return_value=[row]), \
+                    patch.object(images, 'refresh', return_value='candidate'), \
+                    patch.object(images, 'digest', return_value=pin), \
+                    patch('subprocess.run') as run, patch.object(images, 'scan_candidate') as scan:
+                new = {('CVE-2', 'other', 'CRITICAL')}
+                for scan_results in ([new], [images.serious([row])], [set(), new]):
+                    scan.side_effect = scan_results
+                    with self.assertRaises(ValueError):
+                        images.propose('caddy', Path(), Path())
+                    if len(scan_results) == 1:
+                        self.assertFalse(any('push' in c.args[0] for c in run.call_args_list))
+                    self.assertEqual(path.read_text(), 'original')
+                    self.assertEqual(images.PLATFORM.read_bytes(), original)
+                scan.side_effect = [set(), set()]
+                self.assertTrue(images.propose('caddy', Path(), Path()))
+                self.assertEqual(images.image('caddy'), 'ghcr.io/org/repo@' + pin)
 
 
 if __name__ == '__main__':
