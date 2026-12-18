@@ -379,3 +379,20 @@ This leaves an active package transaction alone. Resume with
 `sudo systemctl enable --now grocery-security.timer`. After a reboot verify the
 worker is Ready, the application readiness check succeeds and backup health
 remains green.
+
+### Refresh the platform containers
+
+Use **Application Always Free deployment** with operation `build-platform`
+on the reviewed source branch. This publishes ARM64 Caddy, PostgreSQL and
+backup candidates to the application package, tagged by component and commit.
+It does not deploy them. Check anonymous pulls and scan each immutable digest.
+Test TLS, database roles and restore with the candidate before changing pins.
+Keep PostgreSQL on major 16 with UID/GID 999 and verify the production locale
+and backup health before a database rollout.
+
+Pin the reviewed Caddy and PostgreSQL digests in the cluster foundation variables
+and set `OCI_BACKUP_IMAGE` in the always-free environment to the backup digest.
+Review the cluster-foundation plan and apply the same revision. Verify every
+workload including init containers, public HTTPS, the HTTP redirect and a new
+encrypted backup. Rerun **Daily application security updates** after rollout.
+The application jobs invoke Prisma and tsx directly because the runtime omits npm.

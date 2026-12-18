@@ -19,8 +19,8 @@ def main():
     script = re.search(r'"01-roles.sh"\s*=\s*<<-SCRIPT\n(.*?)\n\s*SCRIPT', source, re.S)[1]
     script = '\n'.join(line[6:] for line in script.splitlines()) + '\n'
     hba = re.search(r'"pg_hba.conf"\s*=\s*<<-HBA\n(.*?)\n\s*HBA', source, re.S)[1]
-    image = os.getenv("POSTGRES_TEST_IMAGE") or re.search(r'default\s*=\s*"(docker.io/library/postgres@sha256:[a-f0-9]+)"',
-                      (ROOT / 'infra/cluster-foundation/variables.tf').read_text())[1]
+    from stack_security import image as pinned_image
+    image = os.getenv('POSTGRES_TEST_IMAGE') or pinned_image('postgres')
     name = 'grocery-postgres-test-' + uuid.uuid4().hex[:10]
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory)
