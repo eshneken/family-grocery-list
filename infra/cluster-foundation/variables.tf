@@ -80,12 +80,6 @@ variable "caddy_acme_email" {
   type        = string
 }
 
-variable "load_balancer_display_name" {
-  description = "Friendly OCI display name assigned to the CCM-created public load balancer."
-  type        = string
-  default     = "lb-grocery"
-}
-
 variable "oci_config_profile" {
   description = "Explicit operator or short-lived federation profile; supplied privately."
   type        = string

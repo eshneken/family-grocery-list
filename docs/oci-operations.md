@@ -247,6 +247,30 @@ The worker configuration is `VM.Standard.A1.Flex`, 2 OCPUs / 12 GB RAM, 50 GB bo
 
 There is no automatic VM-launch loop. `retry_nodepool_only=true` permits only creation of the missing node pool, after checking existing workers, Actions overlap, OCI create/delete cleanup and Terraform locks. It is not a replacement mechanism for a running node pool. Preserve existing state, cluster and volume; never force-unlock or use `-target` to bypass guards. A retained RWO volume constrains replacement to its availability domain.
 
+### Confirm public routing after worker replacement
+
+The `grocery/caddy-public` Kubernetes Service owns the OCI load balancer.
+Keep its controller-generated display name. The
+[OCI cloud controller](https://github.com/oracle/oci-cloud-controller-manager/blob/master/pkg/cloudprovider/providers/oci/load_balancer.go)
+looks up the balancer by name. A manual rename can leave the old worker
+registered and cause a reserved IP conflict when the controller retries.
+
+1. Verify the replacement is Ready and the retained volume is attached.
+   Check `kubectl -n grocery get pods` and `kubectl -n grocery describe service caddy-public`.
+2. Check both OCI backend sets. Each should contain the current worker's
+   private IP and the corresponding Service node port with health OK.
+3. If the controller reports an unavailable reserved IP, compare the balancer
+   on that IP with its original OCI Audit creation record and the Service UID.
+   Restore a confirmed previous controller name on the same balancer.
+   Preserve the IP, listeners and security groups. Wait for a successful
+   controller event and confirm both backends again.
+4. Check external HTTPS on `/api/health/live` and `/api/health/ready` for 200
+   and HTTP on `/` for an HTTPS redirect.
+
+For the legacy naming helper, the cluster-foundation migration should show
+only `terraform_data.caddy_load_balancer_name` being forgotten. Stop if it
+plans to replace the Service or destroy the load balancer.
+
 ## Database administration
 
 PostgreSQL 16 Bookworm uses database `postgres`, `UTF8` and `C.UTF-8`. Verify encoding, collation and extensions before restoring any backup. Owner/migration role: `grocery_owner`; app/shopping role: `grocery_app`; read-only dump role: `grocery_backup`. Do not import global roles/passwords from a dump or give the runtime owner privileges.
