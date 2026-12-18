@@ -35,6 +35,9 @@ mkdir -p "$work_dir"
 for staged in "$work_dir/"*.tf; do [[ ! -f "$staged" ]] || rm "$staged"; done
 # Copy source only, never .terraform, root-local backend config, tfvars or state.
 for source in "$repo_dir/infra/$stage/"*.tf; do cp "$source" "$work_dir/"; done
+if [[ "$stage" == production ]]; then
+  cp "$repo_dir/infra/production/configure-worker-security.sh" "$work_dir/"
+fi
 if [[ -f "$repo_dir/infra/$stage/.terraform.lock.hcl" ]]; then
   cp "$repo_dir/infra/$stage/.terraform.lock.hcl" "$work_dir/"
 fi
