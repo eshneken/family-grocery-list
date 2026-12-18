@@ -31,14 +31,14 @@ def update_node():
     docker = Path('Dockerfile')
     current = pin.read_text().strip()
     target = latest(current, fetch('https://nodejs.org/dist/index.json'))
-    line = f'FROM node:{current}-bookworm-slim AS base'
+    line = f'FROM node:{current}-alpine AS base'
     contents = docker.read_text()
     if contents.splitlines().count(line) != 1:
         raise ValueError('Dockerfile and .node-version must agree')
     print(f'Node.js {current} → {target}')
     if target == current:
         return
-    tag = fetch(f'https://hub.docker.com/v2/repositories/library/node/tags/{target}-bookworm-slim')
+    tag = fetch(f'https://hub.docker.com/v2/repositories/library/node/tags/{target}-alpine')
     arches = {i['architecture'] for i in tag['images'] if i['os'] == 'linux'}
     if not {'arm64', 'amd64'} <= arches:
         raise ValueError('Waiting for both Linux image architectures')

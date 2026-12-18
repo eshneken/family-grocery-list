@@ -32,7 +32,7 @@ spec:
             - sh
             - -c
             - >-
-              exec npm run db:bootstrap --
+              exec ./node_modules/.bin/tsx prisma/bootstrap.ts
               --admin-email "$INITIAL_ADMIN_EMAIL"
               --household-name "$INITIAL_HOUSEHOLD_NAME"
           env:
@@ -52,6 +52,8 @@ spec:
                   name: grocery-bootstrap-config
                   key: INITIAL_HOUSEHOLD_NAME
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: postgres-ca
               mountPath: /var/run/postgres-ca
               readOnly: true
@@ -64,10 +66,14 @@ spec:
               memory: 512Mi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
         - name: postgres-ca
           configMap:
             name: postgres-ca

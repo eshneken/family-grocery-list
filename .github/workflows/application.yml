@@ -9,8 +9,8 @@ on:
       operation:
         type: choice
         default: deploy-application
-        options: [deploy-application, build-backup-only]
-        description: Deploy the application or only publish the backup tool image.
+        options: [deploy-application, build-backup-only, build-platform]
+        description: Deploy the app or publish backup or platform images without deploying.
       deployment_mode:
         type: choice
         default: restore-existing
@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   container:
-    if: inputs.operation != 'build-backup-only'
+    if: github.event_name == 'push' || inputs.operation == 'deploy-application'
     name: Build and publish release image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -195,3 +195,41 @@ jobs:
           docker logout ghcr.io >/dev/null
           docker buildx imagetools inspect "$IMAGE" >/dev/null || { echo 'Make the backup package public, then rerun.' >&2; exit 1; }
           echo "Set OCI_BACKUP_IMAGE in always-free to: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+
+  platform-images:
+    name: Publish candidate ${{ matrix.component }} image
+    if: inputs.operation == 'build-platform'
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [caddy, postgres, backup]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish ARM64 candidate for digest review
+        id: candidate
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        with:
+          context: deploy/${{ matrix.component }}
+          platforms: linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository }}:${{ matrix.component }}-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Verify public access
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}@${{ steps.candidate.outputs.digest }}
+        run: |
+          docker logout ghcr.io
+          docker buildx imagetools inspect "$IMAGE" >/dev/null
+          echo "${{ matrix.component }}: $IMAGE" >> "$GITHUB_STEP_SUMMARY"

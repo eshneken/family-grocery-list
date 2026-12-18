@@ -1,5 +1,6 @@
 """Exercise the actual pinned PostgreSQL image, init roles, TLS and logical recovery."""
 from pathlib import Path
+import os
 import re
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ def main():
     script = re.search(r'"01-roles.sh"\s*=\s*<<-SCRIPT\n(.*?)\n\s*SCRIPT', source, re.S)[1]
     script = '\n'.join(line[6:] for line in script.splitlines()) + '\n'
     hba = re.search(r'"pg_hba.conf"\s*=\s*<<-HBA\n(.*?)\n\s*HBA', source, re.S)[1]
-    image = re.search(r'default\s*=\s*"(docker.io/library/postgres@sha256:[a-f0-9]+)"',
+    image = os.getenv("POSTGRES_TEST_IMAGE") or re.search(r'default\s*=\s*"(docker.io/library/postgres@sha256:[a-f0-9]+)"',
                       (ROOT / 'infra/cluster-foundation/variables.tf').read_text())[1]
     name = 'grocery-postgres-test-' + uuid.uuid4().hex[:10]
     with tempfile.TemporaryDirectory() as directory:

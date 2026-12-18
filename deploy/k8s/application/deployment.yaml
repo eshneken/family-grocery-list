@@ -69,6 +69,8 @@ spec:
                   name: grocery-app-config
                   key: NEXTAUTH_URL
           volumeMounts:
+            - name: tmp
+              mountPath: /tmp
             - name: postgres-ca
               mountPath: /var/run/postgres-ca
               readOnly: true
@@ -101,10 +103,14 @@ spec:
               memory: 768Mi
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
       volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
         - name: postgres-ca
           configMap:
             name: postgres-ca

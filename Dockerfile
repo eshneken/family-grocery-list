@@ -1,9 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:22.24.0-bookworm-slim AS base
-RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates openssl \
-  && rm -rf /var/lib/apt/lists/*
+FROM node:22.24.0-alpine AS base
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates openssl
 # Node uses its own CA bundle by default; verify it as well as Debian's store.
 RUN node -e 'const {X509Certificate}=require("node:crypto"), fs=require("node:fs"); const bundles=[require("node:tls").rootCertificates,fs.readFileSync("/etc/ssl/certs/ca-certificates.crt","utf8").match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g)]; for(const certs of bundles) { if(!certs?.length) throw Error("Empty CA bundle"); for(const cert of certs) if(new X509Certificate(cert).fingerprint256.replaceAll(":","").toLowerCase()==="86a1ecba089c4a8d3bbe2734c612ba341d813e043cf9e8a862cd5c57a36bbe6b") throw Error("Compromised emSign G3 root is still trusted"); }'
 
@@ -44,8 +42,10 @@ ENV NODE_ENV=production \
   HOSTNAME=0.0.0.0 \
   PORT=3000
 
-RUN groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1001 --gid nodejs nextjs
+# Production jobs invoke the installed tools directly. Exclude npm and Yarn.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn-* /usr/local/bin/yarn* \
+  && addgroup -S -g 1001 nodejs \
+  && adduser -S -D -u 1001 -G nodejs nextjs
 
 COPY --from=production-verifier --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=production-verifier --chown=nextjs:nodejs /app/.next/static ./.next/static
