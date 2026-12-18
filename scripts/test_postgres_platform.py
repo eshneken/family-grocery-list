@@ -40,7 +40,7 @@ def main():
              '-addext', 'subjectAltName=DNS:localhost'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         (path / 'server.crt').chmod(0o644)
         try:
-            run(['docker', 'run', '-d', '--name', name, '--env-file', str(env_file),
+            run(['docker', 'run', '-d', '--name', name, '--user', '0:0', '--env-file', str(env_file),
                  '--mount', 'type=bind,source=' + directory + ',target=/test,readonly',
                  '--mount', 'type=bind,source=' + str(path / '01-roles.sh') + ',target=/docker-entrypoint-initdb.d/01-roles.sh,readonly',
                  '--tmpfs', '/var/lib/postgresql/data', '--tmpfs', '/tls', '--entrypoint', 'bash', image,

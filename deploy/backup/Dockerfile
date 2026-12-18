@@ -21,6 +21,10 @@ COPY --from=age /go/bin/age /usr/local/bin/age
 COPY --from=sdk /usr/local/ /usr/local/
 COPY --from=sdk /opt/backup /opt/backup
 COPY check-trust.py backup.py /opt/backup/
+# Replace BusyBox and its wget client with standalone runtime tools.
+RUN apk add --no-cache oils-for-unix-binsh coreutils grep sed \
+ && apk del busybox busybox-binsh ssl_client \
+ && ! apk info -e busybox
 USER 999:999
 RUN /opt/backup/bin/python /opt/backup/check-trust.py --runtime \
     && /opt/backup/bin/python -c 'import oci, ssl, subprocess; print(oci.__version__)' \
