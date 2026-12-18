@@ -45,12 +45,13 @@ jobs:
   stack:
     name: Scan ARM64 images and infrastructure
     if: github.ref == 'refs/heads/master'
-    runs-on: ubuntu-24.04
-    environment: always-free
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
     permissions:
-      contents: read
-      actions: read
+      contents: write
+      actions: write
+      packages: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
@@ -59,15 +60,49 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --location --silent --show-error --retry 3 -o trivy.tgz \
-            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
-          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz' | sha256sum --check
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-ARM64.tar.gz
+          echo 'fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595  trivy.tgz' | sha256sum --check
           tar xzf trivy.tgz trivy
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Scan release images and tracked source
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKUP_IMAGE: ${{ vars.OCI_BACKUP_IMAGE }}
         run: python3 -B scripts/stack_security.py
+      - name: Check for high or critical image findings
+        id: gate
+        run: |
+          python3 -B scripts/image_updates.py --check >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        if: steps.gate.outputs.affected == 'true'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee
+        if: steps.gate.outputs.affected == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Rebuild, test and rescan affected images
+        id: fixes
+        if: steps.gate.outputs.affected == 'true'
+        run: python3 -B scripts/image_updates.py
+      - name: Propose verified changes and dispatch CI
+        if: steps.gate.outputs.affected == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/security_pr.sh images
+      - name: Save candidate evidence
+        if: always() && steps.gate.outputs.affected == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: candidate-reports
+          path: ${{ runner.temp }}/candidate-reports/*.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Flag unresolved image findings
+        if: steps.fixes.outputs.pending == 'true'
+        run: exit 1
       - name: Save vulnerability and configuration reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

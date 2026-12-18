@@ -330,12 +330,24 @@ that scheduled workflows remain enabled after long periods of inactivity.
 
 ### Container and infrastructure scan
 
-The independent read-only stack job in **Daily application security updates**
-uses checksum-verified Trivy to inspect Linux ARM64 images. It looks up the
-last successful application deploy by commit tag, reads Caddy and PostgreSQL
-digests from Terraform, and reads the backup digest from the environment
-variable `OCI_BACKUP_IMAGE`. These are release references. Check live workloads
-for drift after manual rollbacks. The job does not authenticate to OCI.
+The **Daily application security updates** workflow runs at 10:37 UTC and
+can be dispatched manually on master. Its ARM64 job scans the last successful
+app deployment by commit tag and the Caddy, PostgreSQL and backup digests in
+`infra/cluster-foundation/variables.tf`. Check live workloads for drift after
+rollbacks. This job has no OCI credentials.
+
+For a high or critical image finding the job rebuilds the affected image from
+scratch, tries compatible updates and runs smoke tests. It accepts only a
+strict reduction in high/critical package findings with no new ones. It
+publishes improved platform images to GHCR and rescans the immutable digests.
+The app uses a Dockerfile refresh label when a rebuild picks up OS fixes.
+
+Review the draft on `automation/container-security`, its Application CI and
+the **candidate-reports** artifact. The bot regenerates this branch from master.
+Unresolved images fail the job even when another fix is ready for review.
+Inspect those reports for upstream fixes, unpinned libraries or changes
+requiring a major upgrade. Merge deploys the app. For platform changes, plan
+and apply cluster-foundation separately, then rerun the scan after rollout.
 
 The job also checks the npm lockfile, Dockerfiles, Kubernetes manifests and
 Terraform configuration. It cannot resolve private Terraform inputs or attest
@@ -390,8 +402,7 @@ Test TLS, database roles and restore with the candidate before changing pins.
 Keep PostgreSQL on major 16 with UID/GID 999 and verify the production locale
 and backup health before a database rollout.
 
-Pin the reviewed Caddy and PostgreSQL digests in the cluster foundation variables
-and set `OCI_BACKUP_IMAGE` in the always-free environment to the backup digest.
+Pin all three reviewed platform digests in the cluster foundation variables.
 Review the cluster-foundation plan and apply the same revision. Verify every
 workload including init containers, public HTTPS, the HTTP redirect and a new
 encrypted backup. Rerun **Daily application security updates** after rollout.
