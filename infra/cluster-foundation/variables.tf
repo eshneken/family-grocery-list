@@ -72,7 +72,7 @@ variable "app_hostname" {
 variable "caddy_image" {
   description = "Pinned ARM64 Caddy image with updated Go dependencies."
   type        = string
-  default     = "ghcr.io/eshneken/family-grocery-list@sha256:642f8fc196fa288e691ef6091b3daeafa640b45b720b63b890ecf3662b77fdea"
+  default     = "ghcr.io/eshneken/family-grocery-list@sha256:f0e037e81e323f0849dd35cb5ce4b4972b2adbc85256c71d19e091e5f8ad91d9"
 }
 
 variable "caddy_acme_email" {
@@ -111,7 +111,7 @@ variable "load_balancer_max_mbps" {
 
 variable "postgres_image" {
   type    = string
-  default = "ghcr.io/eshneken/family-grocery-list@sha256:fff50ddac3ae3c18ec7c149b1040d4ebef7a620cb642d09081541a85ddcab508"
+  default = "ghcr.io/eshneken/family-grocery-list@sha256:950a5772e6d6055cad67ba05ceb029b2620a9f45e9cab9cf0cee73c8ae3be934"
 }
 variable "backup_image" {
   description = "Immutable ARM-capable GHCR backup image; build before foundation apply."
