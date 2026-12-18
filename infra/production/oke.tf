@@ -44,7 +44,19 @@ resource "oci_containerengine_node_pool" "grocery" {
   ssh_public_key     = var.node_ssh_public_key
   freeform_tags      = local.common_tags
 
-  node_metadata = { areLegacyImdsEndpointsDisabled = "true" }
+  # Preserve Oracle's managed-node bootstrap before installing the local timer.
+  # https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengusingcustomcloudinitscripts.htm
+  node_metadata = {
+    areLegacyImdsEndpointsDisabled = "true"
+    user_data = base64encode(<<-BOOT
+      #!/bin/bash
+      set -eo pipefail
+      curl --fail -H "Authorization: Bearer Oracle" -L0 http://169.254.169.254/opc/v2/instance/metadata/oke_init_script | base64 --decode >/var/run/oke-init.sh
+      bash /var/run/oke-init.sh
+      ${file("${path.module}/configure-worker-security.sh")}
+    BOOT
+    )
+  }
 
   lifecycle {
     precondition {

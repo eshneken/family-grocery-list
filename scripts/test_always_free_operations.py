@@ -1,4 +1,6 @@
 """Check infrastructure cost boundaries and backup recovery/retention behavior."""
+import base64
+import subprocess
 import importlib.util
 from pathlib import Path
 import unittest
@@ -21,6 +23,10 @@ backup = load('backup', ROOT / 'deploy/backup/backup.py')
 guard = load('guard', ROOT / 'scripts/check-always-free-plan.py')
 
 
+PAYLOAD = guard.OKE_BOOTSTRAP + guard.INSTALLER.read_bytes() + b'\n'
+METADATA = {'areLegacyImdsEndpointsDisabled': 'true', 'user_data': base64.b64encode(PAYLOAD).decode()}
+
+
 class SafetyTests(unittest.TestCase):
     def setUp(self):
         env = patch.dict(os.environ, {"OCI_TARGET_CONFIG_JSON": json.dumps(TARGET)})
@@ -36,8 +42,14 @@ class SafetyTests(unittest.TestCase):
             guard.check(self.plan('oci_psql_db_system', {}))
         node = {'node_shape': 'VM.Standard.A1.Flex', 'node_shape_config': [{'ocpus': 2, 'memory_in_gbs': 12}],
                 'node_config_details': [{'size': 1}], 'node_source_details': [{'boot_volume_size_in_gbs': 50}],
-                'node_metadata': {'areLegacyImdsEndpointsDisabled': 'true'}}
+                'node_metadata': METADATA}
         guard.check(self.plan('oci_containerengine_node_pool', node))
+        subprocess.run(['bash', '-n'], input=PAYLOAD, check=True)
+        self.assertIn(b'OnCalendar=*-*-* 05:35:00 America/New_York', PAYLOAD)
+        for data in (b'', guard.OKE_BOOTSTRAP, PAYLOAD.replace(b'opc/v2', b'opc/v1')):
+            bad = dict(METADATA, user_data=base64.b64encode(data).decode())
+            with self.assertRaisesRegex(ValueError, 'OKE bootstrap'):
+                guard.check(self.plan('oci_containerengine_node_pool', dict(node, node_metadata=bad)))
         # OCI's real plan schema reports boot volume GB as a string.
         node['node_source_details'][0]['boot_volume_size_in_gbs'] = '50'
         guard.check(self.plan('oci_containerengine_node_pool', node))
@@ -59,7 +71,7 @@ class SafetyTests(unittest.TestCase):
                 guard.check(self.plan(typ, {}, [action]), nodepool_retry_only=True)
         node = {'node_shape': 'VM.Standard.A1.Flex', 'node_shape_config': [{'ocpus': 2, 'memory_in_gbs': 12}],
                 'node_config_details': [{'size': 1}], 'node_source_details': [{'boot_volume_size_in_gbs': '50'}],
-                'node_metadata': {'areLegacyImdsEndpointsDisabled': 'true'}}
+                'node_metadata': METADATA}
         plan = self.plan('oci_containerengine_node_pool', node)
         plan['resource_changes'][0]['address'] = 'oci_containerengine_node_pool.grocery'
         guard.check(plan, nodepool_retry_only=True)

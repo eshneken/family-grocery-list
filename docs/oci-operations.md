@@ -362,10 +362,21 @@ backup restore and database compatibility before changing those images.
 ### Nightly Oracle Linux worker maintenance
 
 On this single-worker cluster, a reboot temporarily interrupts the app and
-database. The approved window is 11 p.m. to 8 a.m. America/New_York. After a
-worker replacement, follow the SSH instructions above and run the reviewed
-`scripts/configure-worker-security.sh` as root on the new Oracle Linux 9 worker.
-The timer is local to the VM and does not survive node replacement.
+database. The approved window is 11 p.m. to 8 a.m. America/New_York.
+
+The production Terraform workflow installs a first-boot script through the
+managed node pool's `node_metadata.user_data`. It runs the
+[Oracle OKE bootstrap](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengusingcustomcloudinitscripts.htm)
+using IMDSv2, then runs `infra/production/configure-worker-security.sh`.
+The plan guard checks the decoded script against both steps. Keep credentials
+out of instance metadata. An in-place pool metadata update covers future
+workers. Existing workers retain their local timers.
+
+After a replacement, SSH to the worker and check `sudo cloud-init status --wait`,
+`sudo systemctl is-enabled grocery-security.timer` and the next run below.
+If setup failed, inspect `sudo journalctl -u cloud-final`. Resolve any
+package or conflicting timer issue before running the reviewed installer
+as root on Oracle Linux 9. Enabling the timer does not trigger an update.
 
 The custom systemd timer invokes DNF Automatic at 05:35 Eastern, after the
 09:00 UTC backup's scheduled 30-minute window. This spacing does not verify

@@ -1,4 +1,6 @@
 """Reject unexpected cost-bearing resources, replacements and wrong target plans."""
+import base64
+from pathlib import Path
 import json
 import os
 import sys
@@ -14,6 +16,15 @@ ALLOWED_OCI = {
     'oci_core_network_security_group_security_rule',
     'oci_identity_tag_namespace', 'oci_identity_tag', 'oci_identity_dynamic_group', 'oci_identity_policy',
 }
+
+
+# Check the rendered first-boot payload, including the Oracle bootstrap order.
+OKE_BOOTSTRAP = b"""#!/bin/bash
+set -eo pipefail
+curl --fail -H "Authorization: Bearer Oracle" -L0 http://169.254.169.254/opc/v2/instance/metadata/oke_init_script | base64 --decode >/var/run/oke-init.sh
+bash /var/run/oke-init.sh
+"""
+INSTALLER = Path(__file__).resolve().parent.parent / 'infra/production/configure-worker-security.sh'
 
 
 def check(plan, nodepool_retry_only=False, target=None, network_access_only=False):
@@ -86,6 +97,9 @@ def check(plan, nodepool_retry_only=False, target=None, network_access_only=Fals
                 raise ValueError('Worker exceeds the Always Free envelope')
             if after.get('node_metadata', {}).get('areLegacyImdsEndpointsDisabled') != 'true':
                 raise ValueError('IMDSv1 must be disabled at launch')
+            payload = base64.b64decode(after['node_metadata'].get('user_data', ''), validate=True)
+            if payload != OKE_BOOTSTRAP + INSTALLER.read_bytes() + b'\n':
+                raise ValueError('Unexpected OKE bootstrap or worker security installer')
         if typ == 'oci_kms_vault' and after.get('vault_type') != 'DEFAULT':
             raise ValueError('Only DEFAULT Vault is allowed')
         if typ == 'oci_kms_key' and after.get('protection_mode') != 'SOFTWARE':
