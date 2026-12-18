@@ -79,6 +79,14 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'retry forbids'):
             guard.check(plan, nodepool_retry_only=True)
 
+    def test_controller_owns_load_balancer(self):
+        foundation = ROOT / 'infra/cluster-foundation'
+        migration = (foundation / 'load-balancer-name.tf').read_text()
+        self.assertIn('from = terraform_data.caddy_load_balancer_name', migration)
+        self.assertRegex(migration, r'destroy\s*=\s*false')
+        for path in foundation.glob('*.tf'):
+            self.assertNotRegex(path.read_text(), r'oci\s+lb\s+load-balancer\s+(update|delete)')
+
     def test_wrong_compartment_and_replacement_rejected(self):
         with self.assertRaisesRegex(ValueError, 'another tenancy'):
             guard.check(self.plan('oci_core_vcn', {'compartment_id': 'other-compartment'}))
