@@ -45,5 +45,28 @@ class SecurityUpdates(unittest.TestCase):
                       Path('Dockerfile').read_text().splitlines())
 
 
+
+class StackSecurity(unittest.TestCase):
+    def test_duplicate_packages_count_once_per_advisory(self):
+        from stack_security import summarize
+        vuln = dict(VulnerabilityID='example', Severity='HIGH', FixedVersion='1.0')
+        self.assertEqual(summarize([{'Vulnerabilities': [vuln, vuln],
+                                     'Misconfigurations': [{'Severity': 'CRITICAL'}]}]),
+                         (0, 1, 1, 1))
+
+    def test_skip_backup_only_build(self):
+        from stack_security import deployed_release
+        runs = [{'databaseId': 2, 'headSha': 'backup'}, {'databaseId': 1, 'headSha': 'app'}]
+        job = {'name': 'Apply schema changes and deploy production', 'conclusion': 'success'}
+        with patch('stack_security.gh', side_effect=[runs, {'jobs': []}, {'jobs': [job]}]):
+            self.assertEqual(deployed_release(), 'app')
+
+    def test_no_deployment_fails(self):
+        from stack_security import deployed_release
+        with patch('stack_security.gh', return_value=[]):
+            with self.assertRaises(RuntimeError):
+                deployed_release()
+
+
 if __name__ == '__main__':
     unittest.main()

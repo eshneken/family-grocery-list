@@ -41,3 +41,38 @@ jobs:
         run: |
           echo "::error::Review the security scan above. Some checks or fixes need manual attention."
           exit 1
+
+  stack:
+    name: Scan ARM64 images and infrastructure
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    environment: always-free
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - name: Install checksum-verified Trivy
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --retry 3 -o trivy.tgz \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo 'c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz' | sha256sum --check
+          tar xzf trivy.tgz trivy
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Scan release images and tracked source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_IMAGE: ${{ vars.OCI_BACKUP_IMAGE }}
+        run: python3 -B scripts/stack_security.py
+      - name: Save vulnerability and configuration reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: security-reports
+          path: ${{ runner.temp }}/security-reports/*.json
+          if-no-files-found: error
+          retention-days: 14

@@ -327,3 +327,55 @@ The repository must allow Actions to create pull requests. The job uses the
 built-in token and explicitly dispatches Application CI on the update branch.
 No OCI credentials are required for the scan. For public repositories, check
 that scheduled workflows remain enabled after long periods of inactivity.
+
+### Container and infrastructure scan
+
+The independent read-only stack job in **Daily application security updates**
+uses checksum-verified Trivy to inspect Linux ARM64 images. It looks up the
+last successful application deploy by commit tag, reads Caddy and PostgreSQL
+digests from Terraform, and reads the backup digest from the environment
+variable `OCI_BACKUP_IMAGE`. These are release references. Check live workloads
+for drift after manual rollbacks. The job does not authenticate to OCI.
+
+The job also checks the npm lockfile, Dockerfiles, Kubernetes manifests and
+Terraform configuration. It cannot resolve private Terraform inputs or attest
+to the live worker OS. Review Dependabot alerts for supported dependencies,
+including GitHub Actions. Download the **security-reports** artifact within
+14 days for all severities, package paths, advisory IDs and available fixes.
+High and critical findings produce warnings. Missing scans fail the job.
+A successful scan means the checks completed, not that all findings are fixed.
+Review reachability and vendor backports before replacing image pins. Test
+backup restore and database compatibility before changing those images.
+
+### Nightly Oracle Linux worker maintenance
+
+On this single-worker cluster, a reboot temporarily interrupts the app and
+database. The approved window is 11 p.m. to 8 a.m. America/New_York. After a
+worker replacement, follow the SSH instructions above and run the reviewed
+`scripts/configure-worker-security.sh` as root on the new Oracle Linux 9 worker.
+The timer is local to the VM and does not survive node replacement.
+
+The custom systemd timer invokes DNF Automatic at 05:35 Eastern, after the
+09:00 UTC backup's scheduled 30-minute window. This spacing does not verify
+backup success. Monitor backup health separately. The service checks kubelet,
+CRI-O and disk headroom, applies security updates only, and checks
+`dnf needs-restarting -r`. A required reboot is deferred if the hour is outside
+05 through 07 Eastern. Missed timer runs do not start at boot. Review OKE
+version upgrades and non-security package updates separately.
+
+From the worker, inspect timing, the previous transaction and outstanding
+security notices with these commands.
+
+```sh
+sudo systemctl list-timers grocery-security.timer
+sudo journalctl -u grocery-security.service --since yesterday
+sudo dnf history info last
+sudo dnf updateinfo summary --security
+uname -r
+```
+
+To pause future runs, use `sudo systemctl disable --now grocery-security.timer`.
+This leaves an active package transaction alone. Resume with
+`sudo systemctl enable --now grocery-security.timer`. After a reboot verify the
+worker is Ready, the application readiness check succeeds and backup health
+remains green.
