@@ -219,7 +219,7 @@ after maintenance. Preserve IMDSv1 being disabled.
 
 Host updates do not refresh existing container images, Node's built-in roots or
 pip's vendored CA bundle. For the October 2026 eMudhra incident, use Node
-22.23.4 or later on the 22.x line, pip 26.2.2 and certifi 2026.10.19 or later
+22.24.0 or later on the 22.x line, pip 26.2.2 and certifi 2026.10.19 or later
 where the Python version supports them. Inventory separate virtual environments,
 including Node Doctor; do not replace Oracle Linux's system Python with an
 upstream interpreter. An older package version may contain a distribution
