@@ -39,6 +39,14 @@ resource "kubernetes_deployment_v1" "caddy" {
       }
       spec {
         automount_service_account_token = false
+        # CRI-O does not grant an effective bind capability to this non-root process.
+        # Limit the port setting to Caddy's network namespace.
+        security_context {
+          sysctl {
+            name  = "net.ipv4.ip_unprivileged_port_start"
+            value = "80"
+          }
+        }
         init_container {
           name  = "init-caddy-directory"
           image = var.caddy_image
@@ -63,7 +71,6 @@ resource "kubernetes_deployment_v1" "caddy" {
             allow_privilege_escalation = false
             capabilities {
               drop = ["ALL"]
-              add  = ["NET_BIND_SERVICE"]
             }
           }
           port {
@@ -71,6 +78,10 @@ resource "kubernetes_deployment_v1" "caddy" {
           }
           port {
             container_port = 443
+          }
+          readiness_probe {
+            tcp_socket { port = 443 }
+            period_seconds = 5
           }
           args = ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
 
