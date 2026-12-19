@@ -4,34 +4,26 @@ set -euo pipefail
 [[ $EUID == 0 ]]
 source /etc/os-release
 [[ $ID == ol && ${VERSION_ID%%.*} == 9 ]]
-rpm -q dnf-automatic dnf-plugins-core >/dev/null || dnf install -y dnf-automatic dnf-plugins-core
+rpm -q dnf-plugins-core >/dev/null || dnf install -y dnf-plugins-core
 for timer in dnf-automatic{,-install,-download,-notifyonly}.timer; do
   if systemctl is-enabled --quiet "$timer" || systemctl is-active --quiet "$timer"; then
     echo "Review existing $timer before enabling another update schedule." >&2
     exit 1
   fi
 done
-install -d -m 0755 /usr/local/sbin
-cat > /etc/dnf/grocery-security.conf <<'CONF'
-[commands]
-upgrade_type = security
-random_sleep = 0
-download_updates = yes
-apply_updates = yes
-reboot = never
-
-[emitters]
-emit_via = stdio
-
-[base]
-debuglevel = 1
-CONF
+install -d -m 0755 /usr/local/sbin /var/lib/grocery-security
 cat > /usr/local/sbin/grocery-security <<'RUN'
 #!/usr/bin/env bash
 set -euo pipefail
 export TZ=America/New_York
 # Start only in the scheduled hour. Never catch up after daytime boot.
-[[ $(date +%H) == 05 ]] || { echo "Outside scheduled hour"; exit 1; }
+case $(date +%H) in
+  02|03) ;;
+  *) echo "Outside scheduled hours"; exit 1 ;;
+esac
+today=$(date +%F)
+stamp=/var/lib/grocery-security/last-upgrade
+
 systemctl is-active --quiet kubelet
 systemctl is-active --quiet crio
 check_space() {
@@ -41,25 +33,38 @@ check_space() {
 }
 check_space / 3145728
 check_space /boot 409600
-/usr/bin/dnf-automatic /etc/dnf/grocery-security.conf --timer
-# Recheck pending reboot even when the latest transaction changed nothing.
+if [[ ! -f $stamp || $(cat "$stamp") != "$today" ]]; then
+  /usr/bin/dnf --refresh --assumeyes upgrade
+  printf '%s\n' "$today" > "$stamp"
+fi
+
+# Recheck after a no-op upgrade, a deferred reboot or a failed reboot request.
 result=0
-dnf needs-restarting -r || result=$?
+hint=$(LC_ALL=C /usr/bin/dnf --disablerepo='*' needs-restarting -r) || result=$?
+printf '%s\n' "$hint"
 case $result in
   0) exit 0 ;;
-  1) ;;
+  1) grep -qi 'reboot is required' <<<"$hint" || exit 1 ;;
   *) exit "$result" ;;
 esac
+
+sync
+# The 09:00 UTC backup can start up to one hour late and run for 30 minutes.
+# Allow five extra minutes on either side of that interval.
+case $(date -u +%H%M) in
+  085[5-9]|09[0-5][0-9]|10[0-2][0-9]|103[0-4]) echo "Reboot deferred for the database backup window"; exit 0 ;;
+esac
+logger -t grocery-security 'Worker updates require reboot'
 case $(date +%H) in
-  05|06|07) logger -t grocery-security 'Security updates require reboot'; sync; systemctl reboot ;;
-  *) echo "Reboot deferred until next maintenance window"; exit 1 ;;
+  02|03|04) systemctl reboot ;;
+  *) echo "Reboot deferred until the next maintenance window" ;;
 esac
 RUN
 chmod 0755 /usr/local/sbin/grocery-security
-restorecon /usr/local/sbin/grocery-security /etc/dnf/grocery-security.conf
+restorecon /usr/local/sbin/grocery-security /var/lib/grocery-security
 cat > /etc/systemd/system/grocery-security.service <<'UNIT'
 [Unit]
-Description=Apply Oracle Linux security advisories and reboot if required
+Description=Apply Oracle Linux package updates and reboot if required
 After=network-online.target
 Wants=network-online.target
 
@@ -71,10 +76,11 @@ TimeoutStartSec=infinity
 UNIT
 cat > /etc/systemd/system/grocery-security.timer <<'UNIT'
 [Unit]
-Description=Nightly worker security maintenance after database backup
+Description=Nightly worker package maintenance
 
 [Timer]
-OnCalendar=*-*-* 05:35:00 America/New_York
+OnCalendar=*-*-* 02:15:00 America/New_York
+OnCalendar=*-*-* 03:15:00 America/New_York
 AccuracySec=1min
 Persistent=false
 
@@ -84,6 +90,7 @@ UNIT
 bash -n /usr/local/sbin/grocery-security
 systemd-analyze verify /etc/systemd/system/grocery-security.{service,timer}
 systemctl daemon-reload
-systemctl enable --now grocery-security.timer
+systemctl enable grocery-security.timer
+systemctl restart grocery-security.timer
 systemctl is-active grocery-security.timer
 systemctl list-timers grocery-security.timer --no-pager
