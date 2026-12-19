@@ -45,7 +45,9 @@ class SafetyTests(unittest.TestCase):
                 'node_metadata': METADATA}
         guard.check(self.plan('oci_containerengine_node_pool', node))
         subprocess.run(['bash', '-n'], input=PAYLOAD, check=True)
-        self.assertIn(b'OnCalendar=*-*-* 05:35:00 America/New_York', PAYLOAD)
+        for hour in ('02', '03'):
+            self.assertIn(f'OnCalendar=*-*-* {hour}:15:00 America/New_York'.encode(), PAYLOAD)
+        self.assertIn(b'/usr/bin/dnf --refresh --assumeyes upgrade', PAYLOAD)
         for data in (b'', guard.OKE_BOOTSTRAP, PAYLOAD.replace(b'opc/v2', b'opc/v1')):
             bad = dict(METADATA, user_data=base64.b64encode(data).decode())
             with self.assertRaisesRegex(ValueError, 'OKE bootstrap'):
@@ -63,6 +65,50 @@ class SafetyTests(unittest.TestCase):
         node['node_config_details'][0]['size'] = 2
         with self.assertRaisesRegex(ValueError, 'envelope'):
             guard.check(self.plan('oci_containerengine_node_pool', node))
+
+    def test_worker_upgrade_reboot_boundary(self):
+        wrapper = guard.INSTALLER.read_text().split("<<'RUN'\n")[1].split('\nRUN\n')[0]
+        # Exercise the real wrapper with simulated time, DNF and systemd.
+        from tempfile import TemporaryDirectory
+        for finish, utc, hint_status, upgrade_status, reboot in (
+            ('02', '0715', 1, 0, True),
+            ('04', '0845', 1, 0, True),
+            ('05', '1000', 1, 0, False),
+            ('04', '0900', 1, 0, False),
+            ('03', '0815', 2, 0, False),
+            ('03', '0815', 1, 3, False),
+            ('03', '0815', 0, 0, False),
+        ):
+            with self.subTest(finish=finish, utc=utc, hint=hint_status, upgrade=upgrade_status):
+                with TemporaryDirectory() as tmp:
+                    program = wrapper.replace('/usr/bin/dnf', 'fake_dnf').replace(
+                        '/var/lib/grocery-security/last-upgrade', tmp + '/last-upgrade')
+                    mock = """
+hour=02
+date() {
+  case "$*" in
+    +%H) echo "$hour" ;;
+    +%F) echo 2026-12-20 ;;
+    '-u +%H%M') echo "$finish_utc" ;;
+  esac
+}
+df() { echo 'a b c 9999999'; }
+systemctl() { if [[ $1 == reboot ]]; then echo rebooted; fi; }
+logger() { :; }
+sync() { :; }
+fake_dnf() {
+  case "$*" in
+    '--refresh --assumeyes upgrade') hour=$finish_hour; return "$upgrade_status" ;;
+    *needs-restarting*) echo 'Reboot is required to fully utilize these updates.'; return "$hint_status" ;;
+    *) return 99 ;;
+  esac
+}
+"""
+                    run = subprocess.run(['bash'], input=mock + program, text=True, capture_output=True,
+                                         env=dict(os.environ, finish_hour=finish, finish_utc=utc,
+                                                  hint_status=str(hint_status), upgrade_status=str(upgrade_status)))
+                    self.assertEqual('rebooted' in run.stdout.splitlines(), reboot)
+                    self.assertEqual(run.returncode, upgrade_status or (2 if hint_status == 2 else 0))
 
     def test_capacity_retry_rejects_changes_to_existing_platform(self):
         for typ, action in [('oci_core_vcn', 'create'), ('oci_core_vcn', 'update'),
