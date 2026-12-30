@@ -160,7 +160,7 @@ export function QuickAddCombobox({
                   onMouseEnter={() => setActiveName(candidateKey(candidate))}
                   onClick={() => selectCandidate(candidate)}
                 >
-                  <span>{candidate.displayName}</span>
+                  <span>{candidate.displayName}</span>{" "}
                   <small>{stores.find((store) => store.id === candidate.storeId)?.name ?? "Any Store"}</small>
                 </button>
               ))}
